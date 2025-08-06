@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>수영장 지도</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            color: white;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .header p {
+            font-size: 1.2em;
+            opacity: 0.9;
+        }
+
+        .controls {
+            background: white;
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            margin-bottom: 20px;
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .search-box {
+            flex: 1;
+            min-width: 300px;
+            padding: 12px 20px;
+            border: 2px solid #ddd;
+            border-radius: 25px;
+            font-size: 16px;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+
+        .search-box:focus {
+            border-color: #667eea;
+        }
+
+        .btn {
+            padding: 12px 24px;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            border-radius: 25px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            font-weight: 500;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .map-container {
+            background: white;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            height: 600px;
+            position: relative;
+        }
+
+        #map {
+            width: 100%;
+            height: 100%;
+        }
+
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255,255,255,0.9);
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            z-index: 1000;
+            display: none;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .info-panel {
+            background: white;
+            border-radius: 15px;
+            padding: 20px;
+            margin-top: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+
+        .pool-count {
+            font-size: 1.2em;
+            color: #667eea;
+            font-weight: 600;
+            margin-bottom: 10px;
+        }
+
+        .legend {
+            display: flex;
+            gap: 20px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .legend-marker {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            border: 2px solid #fff;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+        }
+
+        .pool-public { background: #2196F3; }
+        .pool-private { background: #FF9800; }
+        .pool-unknown { background: #9E9E9E; }
+
+        .custom-popup {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        .popup-title {
+            font-weight: 600;
+            font-size: 16px;
+            color: #333;
+            margin-bottom: 8px;
+        }
+
+        .popup-info {
+            color: #666;
+            font-size: 14px;
+            line-height: 1.4;
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding: 10px;
+            }
+            
+            .header h1 {
+                font-size: 2em;
+            }
+            
+            .controls {
+                flex-direction: column;
+            }
+            
+            .search-box {
+                min-width: 100%;
+            }
+            
+            .map-container {
+                height: 500px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🏊‍♂️ 수영장 지도</h1>
+            <p>OpenStreetMap을 활용한 수영장 찾기 서비스</p>
+        </div>
+
+        <div class="controls">
+            <input type="text" id="searchBox" class="search-box" placeholder="도시명 또는 지역명을 입력하세요 (예: Seoul, Busan)" value="Seoul">
+            <button id="searchBtn" class="btn">🔍 수영장 찾기</button>
+            <button id="myLocationBtn" class="btn">📍 내 위치</button>
+        </div>
+
+        <div class="map-container">
+            <div id="map"></div>
+            <div id="loading" class="loading">
+                <div class="spinner"></div>
+                <div>수영장 정보를 불러오는 중...</div>
+            </div>
+        </div>
+
+        <div class="info-panel">
+            <div id="poolCount" class="pool-count">지도를 이동하거나 검색해서 수영장을 찾아보세요</div>
+            <div class="legend">
+                <div class="legend-item">
+                    <div class="legend-marker pool-public"></div>
+                    <span>공공 수영장</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-marker pool-private"></div>
+                    <span>민간 수영장</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-marker pool-unknown"></div>
+                    <span>기타 수영장</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+    <script>
+        // Leaflet이 로드될 때까지 기다리는 함수
+        function waitForLeaflet() {
+            return new Promise((resolve) => {
+                if (typeof L !== 'undefined') {
+                    resolve();
+                } else {
+                    setTimeout(() => waitForLeaflet().then(resolve), 100);
+                }
+            });
+        }
+
+        class SwimmingPoolMap {
+            constructor() {
+                this.map = null;
+                this.poolMarkers = [];
+                this.currentBounds = null;
+                this.isLoading = false;
+                
+                this.init();
+            }
+
+            async init() {
+                await waitForLeaflet();
+                this.initMap();
+                this.bindEvents();
+            }
+
+            initMap() {
+                try {
+                    // 지도 컨테이너 확인
+                    const mapElement = document.getElementById('map');
+                    if (!mapElement) {
+                        console.error('지도 컨테이너를 찾을 수 없습니다');
+                        return;
+                    }
+
+                    // 기존 지도가 있으면 제거
+                    if (this.map) {
+                        this.map.remove();
+                    }
+
+                    // 지도 초기화 (서울 중심)
+                    this.map = L.map('map', {
+                        center: [37.5665, 126.9780],
+                        zoom: 11,
+                        zoomControl: true,
+                        attributionControl: true
+                    });
+
+                    // OpenStreetMap 타일 레이어 추가
+                    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+                        maxZoom: 19,
+                        subdomains: ['a', 'b', 'c']
+                    }).addTo(this.map);
+
+                    // 지도 로드 완료 이벤트
+                    this.map.whenReady(() => {
+                        console.log('지도 로드 완료');
+                        setTimeout(() => {
+                            this.map.invalidateSize();
+                            this.searchPools();
+                        }, 500);
+                    });
+
+                    // 지도 이동/줌 이벤트 리스너
+                    this.map.on('moveend', () => {
+                        this.currentBounds = this.map.getBounds();
+                        this.searchPools();
+                    });
+
+                    console.log('지도 초기화 완료');
+
+                } catch (error) {
+                    console.error('지도 초기화 오류:', error);
+                    document.getElementById('map').innerHTML = `
+                        <div style="display: flex; align-items: center; justify-content: center; height: 100%; color: #666;">
+                            <div style="text-align: center;">
+                                <div style="font-size: 24px; margin-bottom: 10px;">⚠️</div>
+                                <div>지도를 불러오는데 실패했습니다</div>
+                                <div style="font-size: 14px; margin-top: 5px;">인터넷 연결을 확인해주세요</div>
+                            </div>
+                        </div>
+                    `;
+                }
+            }
+
+            bindEvents() {
+                const searchBtn = document.getElementById('searchBtn');
+                const searchBox = document.getElementById('searchBox');
+                const myLocationBtn = document.getElementById('myLocationBtn');
+
+                searchBtn.addEventListener('click', () => this.searchLocation());
+                searchBox.addEventListener('keypress', (e) => {
+                    if (e.key === 'Enter') this.searchLocation();
+                });
+                myLocationBtn.addEventListener('click', () => this.getCurrentLocation());
+            }
+
+            showLoading() {
+                if (!this.isLoading) {
+                    document.getElementById('loading').style.display = 'block';
+                    this.isLoading = true;
+                }
+            }
+
+            hideLoading() {
+                document.getElementById('loading').style.display = 'none';
+                this.isLoading = false;
+            }
+
+            async searchLocation() {
+                const query = document.getElementById('searchBox').value.trim();
+                if (!query) return;
+
+                this.showLoading();
+
+                try {
+                    const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=1&accept-language=ko`);
+                    const results = await response.json();
+
+                    if (results.length > 0) {
+                        const result = results[0];
+                        const lat = parseFloat(result.lat);
+                        const lon = parseFloat(result.lon);
+                        
+                        this.map.setView([lat, lon], 12);
+                        
+                        // 검색된 위치에 마커 추가
+                        L.marker([lat, lon])
+                            .addTo(this.map)
+                            .bindPopup(`📍 ${result.display_name}`)
+                            .openPopup();
+                    } else {
+                        alert('위치를 찾을 수 없습니다. 다른 검색어를 시도해보세요.');
+                    }
+                } catch (error) {
+                    console.error('위치 검색 오류:', error);
+                    alert('위치 검색 중 오류가 발생했습니다.');
+                } finally {
+                    this.hideLoading();
+                }
+            }
+
+            getCurrentLocation() {
+                if (!navigator.geolocation) {
+                    alert('브라우저에서 위치 서비스를 지원하지 않습니다.');
+                    return;
+                }
+
+                this.showLoading();
+                
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        const lat = position.coords.latitude;
+                        const lon = position.coords.longitude;
+                        
+                        this.map.setView([lat, lon], 13);
+                        
+                        L.marker([lat, lon])
+                            .addTo(this.map)
+                            .bindPopup('📍 현재 위치')
+                            .openPopup();
+                        
+                        this.hideLoading();
+                    },
+                    (error) => {
+                        console.error('위치 가져오기 오류:', error);
+                        alert('현재 위치를 가져올 수 없습니다.');
+                        this.hideLoading();
+                    }
+                );
+            }
+
+            clearPoolMarkers() {
+                this.poolMarkers.forEach(marker => {
+                    this.map.removeLayer(marker);
+                });
+                this.poolMarkers = [];
+            }
+
+            async searchPools() {
+                if (this.isLoading) return;
+
+                const bounds = this.map.getBounds();
+                const south = bounds.getSouth();
+                const west = bounds.getWest();
+                const north = bounds.getNorth();
+                const east = bounds.getEast();
+
+                // 너무 넓은 영역은 제한
+                const latDiff = north - south;
+                const lonDiff = east - west;
+                if (latDiff > 1 || lonDiff > 1) {
+                    document.getElementById('poolCount').textContent = '지도를 더 확대해서 수영장을 검색해보세요';
+                    return;
+                }
+
+                this.showLoading();
+
+                // Overpass API 쿼리 - 수영장 관련 태그들을 포함
+                const overpassQuery = `
+                    [out:json][timeout:25];
+                    (
+                        node["leisure"="swimming_pool"](${south},${west},${north},${east});
+                        way["leisure"="swimming_pool"](${south},${west},${north},${east});
+                        relation["leisure"="swimming_pool"](${south},${west},${north},${east});
+                        node["amenity"="swimming_pool"](${south},${west},${north},${east});
+                        way["amenity"="swimming_pool"](${south},${west},${north},${east});
+                        node["sport"="swimming"](${south},${west},${north},${east});
+                        way["sport"="swimming"](${south},${west},${north},${east});
+                    );
+                    out geom;
+                `;
+
+                try {
+                    const response = await fetch('https://overpass-api.de/api/interpreter', {
+                        method: 'POST',
+                        body: overpassQuery
+                    });
+
+                    const data = await response.json();
+                    
+                    this.clearPoolMarkers();
+                    this.displayPools(data.elements);
+                    
+                } catch (error) {
+                    console.error('수영장 데이터 가져오기 오류:', error);
+                    document.getElementById('poolCount').textContent = '수영장 데이터를 불러오는데 실패했습니다';
+                } finally {
+                    this.hideLoading();
+                }
+            }
+
+            displayPools(pools) {
+                let poolCount = 0;
+
+                pools.forEach(pool => {
+                    let lat, lon;
+
+                    if (pool.type === 'node') {
+                        lat = pool.lat;
+                        lon = pool.lon;
+                    } else if (pool.type === 'way' && pool.geometry) {
+                        // way의 중심점 계산
+                        const coords = pool.geometry;
+                        lat = coords.reduce((sum, coord) => sum + coord.lat, 0) / coords.length;
+                        lon = coords.reduce((sum, coord) => sum + coord.lon, 0) / coords.length;
+                    } else {
+                        return; // 위치 정보가 없는 경우 스킵
+                    }
+
+                    // 수영장 타입 결정
+                    const access = pool.tags?.access;
+                    const name = pool.tags?.name || '수영장';
+                    
+                    let poolType = 'unknown';
+                    let color = '#9E9E9E';
+                    
+                    if (access === 'public' || access === 'yes') {
+                        poolType = 'public';
+                        color = '#2196F3';
+                    } else if (access === 'private' || access === 'customers') {
+                        poolType = 'private';
+                        color = '#FF9800';
+                    }
+
+                    // 커스텀 아이콘 생성
+                    const icon = L.divIcon({
+                        className: 'custom-div-icon',
+                        html: `<div style="
+                            background-color: ${color};
+                            width: 20px;
+                            height: 20px;
+                            border-radius: 50%;
+                            border: 2px solid white;
+                            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                            color: white;
+                            font-size: 12px;
+                            font-weight: bold;
+                        ">🏊</div>`,
+                        iconSize: [24, 24],
+                        iconAnchor: [12, 12]
+                    });
+
+                    // 팝업 내용 생성
+                    const popupContent = this.createPopupContent(pool.tags, name, poolType);
+
+                    // 마커 생성 및 추가
+                    const marker = L.marker([lat, lon], { icon })
+                        .bindPopup(popupContent)
+                        .addTo(this.map);
+
+                    this.poolMarkers.push(marker);
+                    poolCount++;
+                });
+
+                // 수영장 개수 표시
+                const countText = poolCount > 0 
+                    ? `총 ${poolCount}개의 수영장을 찾았습니다`
+                    : '이 지역에서 수영장을 찾을 수 없습니다';
+                
+                document.getElementById('poolCount').textContent = countText;
+            }
+
+            createPopupContent(tags, name, poolType) {
+                const typeText = {
+                    'public': '공공 수영장',
+                    'private': '민간 수영장',
+                    'unknown': '수영장'
+                };
+
+                let content = `<div class="custom-popup">`;
+                content += `<div class="popup-title">🏊 ${name}</div>`;
+                content += `<div class="popup-info">`;
+                content += `<strong>유형:</strong> ${typeText[poolType]}<br>`;
+                
+                if (tags?.operator) {
+                    content += `<strong>운영자:</strong> ${tags.operator}<br>`;
+                }
+                if (tags?.opening_hours) {
+                    content += `<strong>운영시간:</strong> ${tags.opening_hours}<br>`;
+                }
+                if (tags?.phone) {
+                    content += `<strong>전화:</strong> ${tags.phone}<br>`;
+                }
+                if (tags?.website) {
+                    content += `<strong>웹사이트:</strong> <a href="${tags.website}" target="_blank">링크</a><br>`;
+                }
+                if (tags?.addr) {
+                    content += `<strong>주소:</strong> ${tags.addr}<br>`;
+                }
+                
+                content += `</div></div>`;
+                return content;
+            }
+        }
+
+        // 앱 초기화 - DOM과 Leaflet 모두 준비된 후 실행
+        async function initApp() {
+            try {
+                console.log('앱 초기화 시작');
+                await waitForLeaflet();
+                console.log('Leaflet 로드 완료');
+                new SwimmingPoolMap();
+            } catch (error) {
+                console.error('앱 초기화 오류:', error);
+            }
+        }
+
+        // DOM 로드 완료 후 초기화
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initApp);
+        } else {
+            initApp();
+        }
+    </script>
+</body>
+</html>
